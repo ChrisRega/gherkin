@@ -217,7 +217,7 @@ rule escaped_cell_char() -> &'input str
     = "\\n" { "\n" } / "\\|" { "|" } / "\\\\" { "\\" }
 
 rule table_cell() -> Vec<&'input str>
-    = "|" _ !(nl0() / eof()) n:((escaped_cell_char() / $(!("|" / "\\" / nl0())[_]))*) { n }
+    = "|" _ !(nl0() / eof()) n:((escaped_cell_char() / $(!("|" / nl0())[_]))*) { n }
 
 pub(crate) rule table_row() -> Vec<String>
     = n:(table_cell() ** _) _ "|" _ nl_eof() {
@@ -869,7 +869,7 @@ Feature: Foo
     }
 
     #[test]
-    fn reject_invalid_example_escape_sequence() {
+    fn preserve_unknown_example_escape_sequences() {
         let env = GherkinEnv::default();
         let input = r#"
 Feature: Foo
@@ -877,8 +877,27 @@ Feature: Foo
     Examples:
       | value |
       | \     |
+      | \'    |
+      | \q    |
+      | \\n   |
+      | a\|b  |
 "#;
-        assert!(gherkin_parser::feature(input, &env).is_err());
+        let feature = gherkin_parser::feature(input, &env).unwrap();
+        assert_eq!(
+            feature.scenarios[0].examples[0]
+                .table
+                .as_ref()
+                .unwrap()
+                .rows,
+            vec![
+                vec!["value"],
+                vec![r"\"],
+                vec![r"\'"],
+                vec![r"\q"],
+                vec![r"\n"],
+                vec!["a|b"]
+            ],
+        );
     }
 
     #[test]
